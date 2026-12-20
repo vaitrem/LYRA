@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b10">
+<title>LYRA — Music</title>
+<style>
+:root{color-scheme:dark;--bg:#090b10;--panel:#141821;--panel2:#1b2230;--muted:#9ba5b5;--text:#f6f7fb;--accent:#b6f36b;--line:#293140}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#263248 0%,var(--bg) 55%);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh;padding-bottom:150px}
+header{padding:22px 18px 12px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#090b10eF;backdrop-filter:blur(16px);z-index:5}
+.brand{font-size:22px;font-weight:850;letter-spacing:2px}.brand span{color:var(--accent)}.sub{color:var(--muted);font-size:12px;margin-top:3px}
+main{max-width:760px;margin:auto;padding:8px 16px 30px}.hero{padding:18px 2px 20px}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:2px;font-weight:800}.hero h1{font-size:34px;line-height:1.05;margin:9px 0}.hero p{color:var(--muted);margin:8px 0 0;line-height:1.5}
+.search{display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}.search input{min-width:0;flex:1;background:transparent;border:0;outline:0;color:white;font-size:16px;padding:8px}.search button,.pill{border:0;border-radius:12px;background:var(--accent);color:#10150a;font-weight:800;padding:10px 15px}
+.tabs{display:flex;gap:8px;overflow:auto;padding:17px 0}.tab{white-space:nowrap;border:1px solid var(--line);background:var(--panel);color:var(--muted);padding:9px 14px;border-radius:99px}.tab.active{background:var(--accent);color:#111;border-color:var(--accent);font-weight:800}
+.sectionhead{display:flex;align-items:center;justify-content:space-between;margin:14px 0 10px}.sectionhead h2{font-size:18px;margin:0}.hint{font-size:12px;color:var(--muted)}
+.track{display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;background:#121721a8;margin:7px 0;border:1px solid transparent}.track.playing{border-color:#9fdb5a88;background:#1a2418}.art{width:54px;height:54px;border-radius:10px;object-fit:cover;background:var(--panel2);flex:none}.trackinfo{min-width:0;flex:1}.trackinfo strong,.trackinfo small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trackinfo small{color:var(--muted);margin-top:5px}.actions{display:flex;align-items:center;gap:5px}.iconbtn{border:0;background:transparent;color:#dce3ed;font-size:19px;padding:8px;min-width:34px}.empty{padding:30px 16px;text-align:center;color:var(--muted);background:var(--panel);border-radius:16px;line-height:1.5}
+.notice{font-size:12px;line-height:1.5;color:var(--muted);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:18px}.notice b{color:#e9f4d9}
+.player{position:fixed;z-index:10;bottom:0;left:0;right:0;background:#111720f5;backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom));}.playerinner{max-width:760px;margin:auto}.now{display:flex;align-items:center;gap:10px}.now .art{width:43px;height:43px}.nowtext{min-width:0;flex:1}.nowtext strong,.nowtext small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nowtext small{color:var(--muted);margin-top:3px}.controls{display:flex;align-items:center;gap:14px}.controls button{border:0;background:none;color:white;font-size:20px}.controls .play{background:var(--accent);color:#10150a;width:42px;height:42px;border-radius:50%;font-size:19px}.progress{width:100%;height:4px;background:#394353;border-radius:9px;margin:10px 0 5px;overflow:hidden}.bar{height:100%;width:0;background:var(--accent)}.times{display:flex;justify-content:space-between;color:var(--muted);font-size:10px}
+footer{text-align:center;color:#667080;font-size:11px;padding:10px}
+.linkrow{margin-bottom:0}
+.linkerr{font-size:12px;color:#ff9a9a;margin:8px 4px 0}
+.embed{margin:14px 0 0;border-radius:16px;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+.embed iframe{width:100%;height:200px;border:0;display:block}
+.embed audio{width:100%;display:block;padding:12px;box-sizing:border-box}
+@media (max-width:480px){.linkrow{flex-direction:column}}
+</style>
+</head>
+<body>
+<noscript><div style="padding:16px;margin:12px;background:#fff3cd;color:#000;font:16px/1.4 -apple-system,sans-serif;border-radius:10px"><b>JavaScript is off.</b> LYRA needs JavaScript. Open this page from its HTTPS website.</div></noscript>
+<header><div><div class="brand">LYRA<span>•</span></div><div class="sub">YOUR MUSIC SPACE</div></div><div class="hint">MUSIC DISCOVERY</div></header>
+<main>
+<section class="hero"><div class="eyebrow">LISTEN • DISCOVER • SAVE</div><h1>Your sound.<br>In one place.</h1><p>Search real songs and artists. Play available previews, discover albums and save your favourites.</p></section>
+<div class="search"><input id="query" placeholder="Search a song or artist (e.g. Gustavo Lima)" autocomplete="off"><button id="searchBtn">Search</button></div>
+<div class="hint" id="searchStatus" role="status" style="padding:8px 4px">Search real music by artist or title.</div>
+<div class="search linkrow"><input id="linkUrl" type="url" inputmode="url" placeholder="Paste a YouTube video or playlist link" autocomplete="off" spellcheck="false"><button id="linkBtn">Play</button><button id="saveLinkBtn">Save</button></div>
+<div class="linkerr" id="linkErr" hidden></div>
+<div class="embed" id="embed" hidden></div>
+<nav class="tabs"><button class="tab active" data-tab="discover">Discover</button><button class="tab" data-tab="favourites">Favourites</button><button class="tab" data-tab="saved">Saved previews</button><button class="tab" data-tab="links">Links &amp; playlists</button></nav>
+<div class="sectionhead"><h2 id="heading">Discover music</h2><span class="hint" id="count"></span></div>
+<div id="list"><div class="empty">Loading the library…</div></div>
+<div class="notice"><b>About playback and offline mode</b><br>Search results are real songs supplied by the iTunes Search API. Apple Music previews are short samples, not full songs. Availability varies by track and region. Use the official music service for full playback. Favourites are stored on this device; downloaded previews may be limited by browser storage.</div>
+</main>
+<div class="player"><div class="playerinner"><div class="now"><img id="nowArt" class="art" alt=""><div class="nowtext"><strong id="nowTitle">Nothing playing</strong><small id="nowArtist">Choose a track to listen</small></div><div class="controls"><button id="prev" aria-label="Previous">↶</button><button id="play" class="play" aria-label="Play">▶</button><button id="next" aria-label="Next">↷</button></div></div><div class="progress"><div class="bar" id="bar"></div></div><div class="times"><span id="elapsed">0:00</span><span id="duration">0:00</span></div></div></div>
+<audio id="audio" preload="none"></audio>
+<script>
+const $=s=>document.querySelector(s), audio=$('#audio');
+let current=null, tab='discover', queue=[], isPlaying=false, filter='';
+const keyFav='lyra_favourites_v1', keySaved='lyra_saved_v1';
+const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]')}catch{return[]}};
+const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const favs=()=>read(keyFav), saved=()=>read(keySaved);
+const fmt=s=>{if(!Number.isFinite(s))return'0:00';return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+function safe(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+let catalog=[], searchRequest=0;
+async function searchMusic(term){
+ const q=String(term||'').trim(), status=$('#searchStatus');
+ if(!q){status.textContent='Type a song or artist to search.';catalog=[];switchTab('discover');return}
+ const request=++searchRequest;status.textContent='Searching real songs…';$('#list').innerHTML='<div class="empty">Searching music…</div>';
+ try{
+  const url='https://itunes.apple.com/search?term='+encodeURIComponent(q)+'&media=music&entity=song&limit=40&country=BE';
+  const response=await fetch(url);if(!response.ok)throw new Error('Search unavailable');
+  const data=await response.json();if(request!==searchRequest)return;
+  catalog=(data.results||[]).filter(x=>x.trackName&&x.artistName).map(x=>({trackId:Number(x.trackId),trackName:x.trackName,artistName:x.artistName,collectionName:x.collectionName||'Single',artworkUrl100:(x.artworkUrl100||'').replace('100x100','300x300'),previewUrl:x.previewUrl||'',source:'Apple Music preview',externalUrl:x.trackViewUrl||''}));
+  status.textContent=catalog.length?'Found '+catalog.length+' real songs. Previews are available when the play button appears.':'No songs found. Try another spelling or search for the artist.';
+  filter='';switchTab('discover');
+ }catch(err){if(request!==searchRequest)return;status.textContent='Could not reach music search. Check your internet connection and try again.';$('#list').innerHTML='<div class="empty">Music search failed. Please try again.</div>'}
+}
+let linkActive=false;
+function parseLink(raw){
+ let url;try{url=new URL(String(raw).trim())}catch(e){return null}
+ if(url.protocol!=='https:'&&url.protocol!=='http:')return null;
+ const host=url.hostname.replace(/^(www\.|m\.)/,'' );let ytId=null;
+ if(host==='youtu.be')ytId=url.pathname.slice(1).split('/')[0];
+ else if(host==='youtube.com'||host==='music.youtube.com'){if(url.pathname==='/watch')ytId=url.searchParams.get('v');else{const m=url.pathname.match(/^\/(embed|shorts|live)\/([^/?]+)/);if(m)ytId=m[2]}}
+ if(ytId)return{type:'youtube',src:'https://www.youtube-nocookie.com/embed/'+encodeURIComponent(ytId),label:'YouTube',height:220};
+ if(host==='open.spotify.com'){return{type:'spotify',src:'https://open.spotify.com/embed'+url.pathname, label:'Spotify',height:152}}
+ if(host==='soundcloud.com'){return{type:'soundcloud',src:'https://w.soundcloud.com/player/?url='+encodeURIComponent(url.href)+'&auto_play=true',label:'SoundCloud',height:166}}
+ if(/\.(mp3|m4a|wav|ogg)(\?.*)?$/i.test(url.pathname+url.search))return{type:'audio',src:url.href,label:'Audio'};
+ return null;
+}
+function showLinkError(s){$('#linkErr').textContent=s;$('#linkErr').hidden=false}
+function stopLink(){if(!linkActive)return;linkActive=false;$('#embed').innerHTML='';$('#embed').hidden=true;$('#nowTitle').textContent=current?current.trackName:'Nothing playing';$('#nowArtist').textContent=current?current.artistName+(current.source?' · '+current.source:''):'Choose a track to listen'}
+function playLink(raw){
+ const v=String(raw||'').trim();if(!v){showLinkError('Paste a link first.');return}
+ const info=parseLink(v);if(!info){showLinkError('Unsupported link. Use a YouTube video, Spotify or SoundCloud track, or direct audio URL.');return}
+ $('#linkErr').hidden=true;audio.pause();const box=$('#embed');box.innerHTML='';let el;
+ if(info.type==='audio'){el=document.createElement('audio');el.controls=true;el.src=info.src;el.play().catch(()=>{})}
+ else{el=document.createElement('iframe');el.src=info.src;el.title=info.label+' player';el.allow='autoplay; encrypted-media; picture-in-picture';el.allowFullscreen=true;el.style.height=info.height+'px'}
+ box.appendChild(el);
+ if(info.label==='YouTube'){const out=document.createElement('a');out.href=v;out.target='_blank';out.rel='noopener noreferrer';out.textContent='If playback is blocked, open this video on YouTube';out.style='display:block;padding:12px 14px;color:#b6f36b;text-decoration:none;font-weight:700';box.appendChild(out)}
+ box.hidden=false;linkActive=true;$('#nowTitle').textContent='Playing from '+info.label;$('#nowArtist').textContent='Controls are in the player above';updatePlayButton();
+}
+const KEY_LINKS='lyra_links_v1',linksList=()=>read(KEY_LINKS);
+async function saveLink(raw){
+ const v=String(raw||'').trim(),info=parseLink(v);if(!info){showLinkError('Paste a supported music link to save it.');return}
+ if(linksList().some(x=>x.link===v)){showLinkError('This link is already saved.');return}
+ const item={trackId:Date.now(),trackName:info.label,artistName:info.label,collectionName:'Saved link',artworkUrl100:'',previewUrl:'',link:v,isLink:true,source:info.label};
+ write(KEY_LINKS,[item,...linksList()]);$('#linkUrl').value='';$('#linkErr').hidden=true;switchTab('links');
+}
+function art(t){return t.artworkUrl100||''}
+function trackRow(t){
+ const isFav=favs().some(x=>x.trackId===t.trackId),isSaved=saved().some(x=>x.trackId===t.trackId);
+ return '<div class="track">'+(art(t)?'<img class="art" src="'+safe(art(t))+'" alt="">':'<div class="art"></div>')+'<div class="trackinfo"><strong>'+safe(t.trackName)+'</strong><small>'+safe(t.artistName)+' · '+safe(t.collectionName||'')+' · '+safe(t.source||'')+'</small></div><div class="actions"><button class="iconbtn" data-action="fav" data-id="'+t.trackId+'">'+(isFav?'♥':'♡')+'</button>'+(t.previewUrl||t.link?'<button class="iconbtn" data-action="play" data-id="'+t.trackId+'">▶</button>':'')+(t.externalUrl?'<button class="iconbtn" data-action="store" data-id="'+t.trackId+'">↗</button>':'')+(t.isLink?'<button class="iconbtn" data-action="remove" data-id="'+t.trackId+'">×</button>':'')+(t.previewUrl?'<button class="iconbtn" data-action="save" data-id="'+t.trackId+'">'+(isSaved?'✓':'↓')+'</button>':'')+'</div></div>';
+}
+function render(items){$('#count').textContent=items.length?items.length+' tracks':'';$('#list').innerHTML=items.length?items.map(trackRow).join(''):'<div class="empty">Nothing here yet. Add favourites from Discover or save previews.</div>'}
+function getFiltered(){const q=filter.trim().toLowerCase();return q?catalog.filter(t=>[t.trackName,t.artistName,t.collectionName,t.source].some(v=>String(v||'').toLowerCase().includes(q))):catalog}
+function switchTab(t){tab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));const items=t==='favourites'?favs():t==='saved'?saved():t==='links'?linksList():getFiltered();$('#heading').textContent=t==='favourites'?'Your favourites':t==='saved'?'Saved previews':t==='links'?'Your links & playlists':'Discover music';render(items)}
+function updatePlayButton(){isPlaying=!audio.paused&&!audio.ended;$('#play').textContent=isPlaying?'Ⅱ':'▶'}
+function playTrack(t){if(t.link){playLink(t.link);return}if(!t.previewUrl)return;stopLink();current=t;queue=queue.length&&queue.some(x=>x.trackId===t.trackId)?queue:getFiltered();audio.src=t.previewUrl;audio.load();audio.play().catch(()=>{});$('#nowArt').src=art(t);$('#nowTitle').textContent=t.trackName||'Unknown track';$('#nowArtist').textContent=t.artistName||'';render(tab==='favourites'?favs():tab==='saved'?saved():getFiltered())}
+function updateFav(t){let a=favs();a=a.some(x=>x.trackId===t.trackId)?a.filter(x=>x.trackId!==t.trackId):[t,...a];write(keyFav,a);switchTab(tab)}
+async function savePreview(t){if(saved().some(x=>x.trackId===t.trackId)){switchTab('saved');return}try{const r=await fetch(t.previewUrl);if(!r.ok)throw Error();const blob=await r.blob();if(blob.size>10*1024*1024)throw Error();const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('LyraAudio',1);req.onupgradeneeded=()=>req.result.createObjectStore('audio',{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});await new Promise((resolve,reject)=>{const tx=db.transaction('audio','readwrite');tx.objectStore('audio').put({id:t.trackId,blob});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});write(keySaved,[{...t,offline:true},...saved()]);alert('Preview saved on this device.');switchTab('saved')}catch(e){alert('This preview cannot be saved offline. You can still add it to Favourites.')}}
+async function playSaved(t){stopLink();playTrack(t)}
+$('#searchBtn').onclick=()=>searchMusic($('#query').value);$('#query').addEventListener('keydown',e=>{if(e.key==='Enter')searchMusic($('#query').value)});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+$('#list').addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b)return;const id=Number(b.dataset.id);const t=[...catalog,...favs(),...saved(),...linksList()].find(x=>x.trackId===id);if(!t)return;if(b.dataset.action==='play')tab==='saved'?playSaved(t):playTrack(t);if(b.dataset.action==='fav')updateFav(t);if(b.dataset.action==='save')savePreview(t);if(b.dataset.action==='remove'){write(KEY_LINKS,linksList().filter(x=>x.trackId!==id));switchTab('links')}if(b.dataset.action==='store'&&t.externalUrl)window.open(t.externalUrl,'_blank','noopener')});
+$('#linkBtn').onclick=()=>playLink($('#linkUrl').value);$('#saveLinkBtn').onclick=()=>saveLink($('#linkUrl').value);$('#linkUrl').addEventListener('keydown',e=>{if(e.key==='Enter')playLink($('#linkUrl').value)});
+$('#play').onclick=()=>{if(linkActive){stopLink();return}if(!current){const first=queue[0]||getFiltered()[0]||favs()[0]||saved()[0];if(first)playTrack(first);return}if(audio.paused)audio.play().catch(()=>{});else audio.pause()};
+$('#next').onclick=()=>{if(!queue.length||!current)return;let i=queue.findIndex(x=>x.trackId===current.trackId);if(i<0)i=0;playTrack(queue[(i+1)%queue.length])};
+$('#prev').onclick=()=>{if(!queue.length||!current)return;let i=queue.findIndex(x=>x.trackId===current.trackId);if(i<0)i=0;playTrack(queue[(i-1+queue.length)%queue.length])};
+audio.onplay=updatePlayButton;audio.onpause=updatePlayButton;audio.onended=()=>{$('#next').click()};audio.ontimeupdate=()=>{$('#bar').style.width=(audio.duration?audio.currentTime/audio.duration*100:0)+'%';$('#elapsed').textContent=fmt(audio.currentTime);$('#duration').textContent=fmt(audio.duration)};
+audio.onerror=()=>{if(current)$('#nowArtist').textContent='Preview unavailable. Try another track or open the song in Apple Music.'};
+render([]);searchMusic('top hits');
+</script>
+</body></html>
