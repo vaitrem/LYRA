@@ -184,6 +184,11 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .dockbar .ibtn svg{width:20px;height:20px}
 #embed.yt{aspect-ratio:16/9;min-height:200px}
 #embed.yt iframe{width:100%;height:100%}
+
+/* Off-screen persistent player host: keeps the YT iframe alive with real
+   dimensions even when the sheet is closed, so onReady fires and
+   playVideo()/pauseVideo() always work. */
+#ytHostHidden{position:fixed;width:320px;height:180px;left:-9999px;top:0;opacity:0.01;pointer-events:none;z-index:1}
 </style>
 </head>
 <body>
@@ -280,6 +285,9 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
   </div>
 </div>
 
+<!-- Persistent off-screen YT host so the player always has real dimensions -->
+<div id="ytHostHidden" aria-hidden="true"></div>
+
 <div id="menu"><div class="menubox" id="menuBox"></div></div>
 <div id="dlg"><div class="dlgbox"><h3 id="dlgTitle"></h3><p id="dlgText"></p><input id="dlgInput" type="text" autocomplete="off" aria-label="Name"><div class="dlgbtns"><button id="dlgCancel" type="button">Cancel</button><button id="dlgOk" type="button">OK</button></div></div></div>
 <div id="toast"></div>
@@ -369,9 +377,11 @@ let blobUrl=null,seeking=false,playToken=0,searchToken=0,searchTimer=null;
 let ytActive=false,ytPlayer=null,ytReady=false,ytState=-1,ytTimer=null,ytApiP=null,ytPauseOnReady=false;const ytBad=new Set();
 let ytLoadedId=null;
 let resPrev=[],resFull=[],searchMode='preview',autoWarned=false;
-/* When the track is advanced automatically (end of song / Next button) we
-   update the UI in place without opening the full player sheet. */
 let autoAdvancing=false;
+/* Settle window: after a user play/pause command, ignore contradicting
+   state events for 1s so the button's intent is never overwritten. */
+let ytSettleUntil=0;
+let userWantsPlaying=false; /* intent flag */
 
 /* ---------- small helpers ---------- */
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2400)}
@@ -581,9 +591,9 @@ function loadYTApi(){
 function destroyYT(update){
   clearInterval(ytTimer);ytTimer=null;
   if(ytPlayer){try{ytPlayer.destroy()}catch(e){}}
-  ytPlayer=null;ytReady=false;ytState=-1;ytPauseOnReady=false;ytLoadedId=null;
-  if(ytActive){ytActive=false;$('#embed').innerHTML='';$('#embed').hidden=true}
-  $('#embed').classList.remove('yt');
+  ytPlayer=null;ytReady=false;ytState=-1;ytPauseOnReady=false;ytLoadedId=null;userWantsPlaying=false;
+  if(ytActive){ytActive=false}
+  const hidden=$('#ytHostHidden'); if(hidden) hidden.innerHTML='';
   if(update!==false)updatePlayer();
 }
 function onYTReady(e){
@@ -592,14 +602,21 @@ function onYTReady(e){
     const frame=e.target.getIframe();
     if(frame)frame.setAttribute('allow','autoplay; encrypted-media; picture-in-picture');
     if(ytPauseOnReady){ytPauseOnReady=false;e.target.pauseVideo()}
-    else e.target.playVideo();
+    else{e.target.playVideo();userWantsPlaying=true}
   }catch(x){}
   clearInterval(ytTimer);ytTimer=setInterval(ytTick,250);ytTick();updatePlayer();
 }
 function onYTState(e){
+  const now=Date.now();
+  /* During the settle window, trust the user's intent over the event. */
+  if(now<ytSettleUntil){
+    ytTick();updatePlayer();return;
+  }
   ytState=e.data;
+  if(e.data===1)userWantsPlaying=true;
+  if(e.data===2)userWantsPlaying=false;
   if(e.data===0){
-    /* Song ended: advance to next and keep UI where it is (do NOT open sheet). */
+    /* Song ended: advance to next and keep UI where it is. */
     autoAdvancing=true;
     step(1);
     return;
@@ -620,49 +637,75 @@ function ytTick(){
   if(!seeking)$('#seek').value=pct;
   $('#seek').style.setProperty('--p',pct+'%');$('#miniBar').style.width=pct+'%';
   $('#tEl').textContent=fmt(c);$('#tDu').textContent=fmt(d);
-  if(st!==ytState){ytState=st;updatePlayer()}
+  if(Date.now()>=ytSettleUntil && st!==ytState){
+    ytState=st;
+    if(st===1)userWantsPlaying=true;
+    if(st===2)userWantsPlaying=false;
+    updatePlayer();
+  }
 }
-/* Reliable play/pause: reads the live state and calls the right API method.
-   Never reloads the video. */
+/* Reliable play/pause with settle timer. Never reloads. */
 function ytToggle(){
   if(!ytActive)return;
   if(!ytPlayer||!ytReady){ytPauseOnReady=!ytPauseOnReady;return}
   try{
     const st=ytPlayer.getPlayerState();
-    if(st===1||st===3){ytPlayer.pauseVideo();}
-    else{ytPlayer.playVideo();}
+    const now=Date.now();
+    if(st===1||st===3){
+      userWantsPlaying=false;
+      ytPlayer.pauseVideo();
+      ytSettleUntil=now+1000;
+    }else{
+      userWantsPlaying=true;
+      ytPlayer.playVideo();
+      ytSettleUntil=now+1000;
+    }
     updatePlayer();
   }catch(e){
     try{ytPlayer.playVideo()}catch(x){}
   }
 }
 function ytFallback(item){playLinkItem({...item,link:item.link||'https://www.youtube.com/watch?v='+item.ytId})}
-/* playsYT: if the same video is loaded, just play it; if not, load it.
-   When called from auto-advance we do NOT open the sheet. */
+/* playYT: same video -> just play; different -> load and play.
+   Uses the persistent off-screen host so the player always has dimensions. */
 async function playYT(item,opts){
   const keepUI=!!(opts&&opts.keepUI)||autoAdvancing;
   playToken++;audio.pause();closeLink(false);
   current=item;pushRecent(item);
+  userWantsPlaying=true;
 
   if(ytActive&&ytPlayer&&ytReady&&ytLoadedId===item.ytId&&!(opts&&opts.force)){
-    try{ytPlayer.playVideo()}catch(e){}
+    try{
+      const st=ytPlayer.getPlayerState();
+      if(st===0)ytPlayer.seekTo(0,true);
+      ytPlayer.playVideo();
+      ytSettleUntil=Date.now()+1000;
+    }catch(e){}
     if(!keepUI)openSheet();
     updatePlayer();render();
     autoAdvancing=false;
     return;
   }
   if(ytActive&&ytPlayer&&ytReady){
-    ytState=3;ytLoadedId=item.ytId;
-    try{ytPlayer.loadVideoById(item.ytId);ytPlayer.playVideo()}catch(e){}
+    ytState=3;ytLoadedId=item.ytId;ytSettleUntil=Date.now()+1200;
+    try{
+      const st=ytPlayer.getPlayerState();
+      if(st===0)ytPlayer.seekTo(0,true);
+      ytPlayer.loadVideoById(item.ytId);
+      ytPlayer.playVideo();
+    }catch(e){}
     if(!keepUI)openSheet();
     updatePlayer();render();
     autoAdvancing=false;
     return;
   }
-  const box=$('#embed');box.innerHTML='<div id="ytHost"></div>';box.classList.add('yt');box.hidden=false;ytActive=true;ytState=3;ytLoadedId=item.ytId;
-  if(!keepUI)openSheet(); else { /* keep current screen, ensure embed still exists */ }
+  /* Create the player inside the persistent off-screen host. */
+  const hidden=$('#ytHostHidden');
+  hidden.innerHTML='<div id="ytHost"></div>';
+  ytActive=true;ytState=3;ytLoadedId=item.ytId;
+  if(!keepUI)openSheet();
   updatePlayer();render();
-  try{await loadYTApi()}catch(e){ytActive=false;ytState=-1;box.innerHTML='';box.hidden=true;box.classList.remove('yt');ytFallback(item);autoAdvancing=false;return}
+  try{await loadYTApi()}catch(e){ytActive=false;ytState=-1;hidden.innerHTML='';ytFallback(item);autoAdvancing=false;return}
   if(!ytActive||current!==item){autoAdvancing=false;return}
   const vars={playsinline:1,rel:0,autoplay:1,modestbranding:1,controls:0};if(EMBED_OK)vars.origin=location.origin;
   ytPlayer=new YT.Player('ytHost',{width:'100%',height:'100%',videoId:item.ytId,playerVars:vars,events:{onReady:onYTReady,onStateChange:onYTState,onError:onYTError}});
@@ -710,7 +753,6 @@ function togglePlay(){
   if(current.link){playLinkItem(current);return}
   if(audio.paused)audio.play().catch(()=>{});else audio.pause();
 }
-/* step: move to next/previous in queue. Does NOT open the sheet if autoAdvancing. */
 function step(d){
   if(!queue.length)return;
   const i=current?queue.findIndex(x=>idOf(x)===idOf(current)):-1;
@@ -865,8 +907,9 @@ function isPlayingNow(){
   if(!current)return false;
   if(linkActive)return true;
   if(ytActive){
-    if(!ytPlayer||!ytReady)return ytState===3;
-    try{const st=ytPlayer.getPlayerState();return st===1||st===3}catch(e){return false}
+    if(Date.now()<ytSettleUntil)return userWantsPlaying;
+    if(!ytPlayer||!ytReady)return ytState===3||userWantsPlaying;
+    try{const st=ytPlayer.getPlayerState();return st===1||st===3}catch(e){return userWantsPlaying}
   }
   return !audio.paused&&!audio.ended;
 }
@@ -910,12 +953,32 @@ function go(name,arg){
 function openSheet(){
   $('#sheet').classList.add('open');
   $('#mini').hidden=true;
-  if(ytActive)$('#embed').hidden=false;
+  /* If a YT player exists in the hidden host, move its iframe into #embed
+     so the user sees the video in the full player. The YT.Player instance
+     keeps working because the iframe element is moved, not recreated. */
+  if(ytActive&&ytPlayer){
+    try{
+      const frame=ytPlayer.getIframe&&ytPlayer.getIframe();
+      if(frame){
+        const embed=$('#embed');
+        embed.innerHTML='';embed.appendChild(frame);embed.hidden=false;
+      }
+    }catch(e){}
+  }
   updatePlayer();
 }
 function closeSheet(){
   $('#sheet').classList.remove('open');
   $('#mini').hidden=!current;
+  /* Move the iframe back to the hidden host so it keeps dimensions and
+     continues playing without being destroyed by display:none. */
+  if(ytActive&&ytPlayer){
+    try{
+      const frame=ytPlayer.getIframe&&ytPlayer.getIframe();
+      const hidden=$('#ytHostHidden');
+      if(frame&&hidden){hidden.innerHTML='';hidden.appendChild(frame);}
+    }catch(e){}
+  }
   updatePlayer();
 }
 
