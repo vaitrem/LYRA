@@ -668,7 +668,17 @@ async function playTrack(t,list){
 }
 function togglePlay(){
   const mode=playerMode();
-  if(mode==='yt'){ytToggle();return}
+  if(mode==='yt'){
+    /* If the YT API object is missing or player not ready yet, re-create it
+       and queue the play intent so the button always does something. */
+    if(!ytPlayer||!ytReady){
+      ytPauseOnReady=false;
+      if(current)playYT(current);
+      return;
+    }
+    ytToggle();
+    return;
+  }
   if(mode==='link'){closeLink();return}
   if(!current){const list=viewItems.filter(playable);if(list.length)playTrack(list[0],list);return}
   if(current.ytId&&!ytBad.has(idOf(current))){playYT(current);return}
@@ -838,8 +848,6 @@ function updatePlayer(){
   const playing=isPlayingNow();
   document.body.classList.toggle('is-paused',!playing);
 
-  /* Bottom mini-player bar is ALWAYS shown when a track is loaded,
-     and the docked video is never shown — we hide it instead. */
   const sh=$('#sheet');
   const sheetOpen=sh.classList.contains('open');
   $('#mini').hidden=!t||sheetOpen;
@@ -875,11 +883,14 @@ function go(name,arg){
 function openSheet(){
   $('#sheet').classList.add('open');
   $('#mini').hidden=true;
+  /* If the sheet was closed while a YT video was playing, its iframe was
+     hidden with display:none. Re-show it now so it resumes rendering. */
+  if(ytActive){$('#embed').hidden=false;try{ytPlayer&&ytPlayer.playVideo()}catch(e){}}
 }
 function closeSheet(){
   $('#sheet').classList.remove('open');
   $('#mini').hidden=!current;
-  if(isPlayingNow())updatePlayer();
+  updatePlayer();
 }
 
 /* ---------- menus & dialogs ---------- */
