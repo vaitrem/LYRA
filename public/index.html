@@ -182,15 +182,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radiu
 .dockbar{display:none;justify-content:space-between;align-items:center;background:#000d;border-radius:10px 10px 0 0;padding:0 2px}
 .dockbar .ibtn{width:34px;height:34px;color:#fff}
 .dockbar .ibtn svg{width:20px;height:20px}
-#sheet.docked{display:block;inset:auto 8px calc(var(--tabh) + var(--minih) + var(--safeb) + 14px) auto;width:224px;background:none;padding:0;overflow:visible;z-index:28}
-#sheet.docked .sheetin{width:100%;margin:0}
-#sheet.docked .sheetin>*{display:none}
-#sheet.docked .sheetin>.dockbar{display:flex}
-#sheet.docked .sheetin>#embed{display:block;margin:0;border-radius:0 0 10px 10px}
-#sheet.docked .sheetin>#embed[hidden]{display:none}
 #embed.yt{aspect-ratio:16/9;min-height:200px}
 #embed.yt iframe{width:100%;height:100%}
-#sheet.docked #embed.yt{min-height:0}
 </style>
 </head>
 <body>
@@ -405,7 +398,7 @@ async function idbPut(id,blob){const db=await idbOpen();return new Promise((res,
 async function idbGet(id){const db=await idbOpen();return new Promise((res,rej)=>{const q=db.transaction('audio').objectStore('audio').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
 async function idbDel(id){const db=await idbOpen();return new Promise((res,rej)=>{const tx=db.transaction('audio','readwrite');tx.objectStore('audio').delete(id);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
 
-/* ---------- album art cache (so covers still show offline) ---------- */
+/* ---------- album art cache ---------- */
 async function ensureArt(t){
   if(!t||t.artData||!t.artworkUrl100)return;
   try{
@@ -470,7 +463,7 @@ async function makeLinkItem(v){
 }
 function closeLink(update){
   if(!linkActive)return;
-  linkActive=false;$('#embed').innerHTML='';$('#embed').hidden=true;$('#linkNote').hidden=true;undock();
+  linkActive=false;$('#embed').innerHTML='';$('#embed').hidden=true;$('#linkNote').hidden=true;
   if(update!==false)updatePlayer();
 }
 function playLinkItem(item){
@@ -581,15 +574,12 @@ function loadYTApi(){
   });
   return ytApiP;
 }
-function isDockable(){return ytActive||(linkActive&&!!$('#embed iframe')&&String($('#embed iframe').style.aspectRatio||'')!=='')}
-function undock(){if(!isDockable())$('#sheet').classList.remove('docked')}
 function destroyYT(update){
   clearInterval(ytTimer);ytTimer=null;
   if(ytPlayer){try{ytPlayer.destroy()}catch(e){}}
   ytPlayer=null;ytReady=false;ytState=-1;ytPauseOnReady=false;
   if(ytActive){ytActive=false;$('#embed').innerHTML='';$('#embed').hidden=true}
   $('#embed').classList.remove('yt');
-  undock();
   if(update!==false)updatePlayer();
 }
 function onYTReady(e){
@@ -834,13 +824,25 @@ function render(){
   else if(screen==='library')renderLibrary();
   else if(screen==='playlist')renderPlaylist();
 }
+function isPlayingNow(){
+  if(!current)return false;
+  if(linkActive)return true;
+  if(ytActive){
+    if(!ytPlayer||!ytReady)return ytState===3;
+    try{const st=ytPlayer.getPlayerState();return st===1||st===3}catch(e){return false}
+  }
+  return !audio.paused&&!audio.ended;
+}
 function updatePlayer(){
   const t=current;
-  const playing=!!t&&(linkActive||(ytActive?(ytState===1||ytState===3):(!audio.paused&&!audio.ended)));
+  const playing=isPlayingNow();
   document.body.classList.toggle('is-paused',!playing);
 
-  const docked=$('#sheet').classList.contains('docked');
-  $('#mini').hidden=!t||docked;
+  /* Bottom mini-player bar is ALWAYS shown when a track is loaded,
+     and the docked video is never shown — we hide it instead. */
+  const sh=$('#sheet');
+  const sheetOpen=sh.classList.contains('open');
+  $('#mini').hidden=!t||sheetOpen;
 
   const title=t?t.trackName:'Nothing playing';
   const artist=t?(linkActive?'Playing from '+(t.source||'link'):(t.artistName||'')):'Pick a song to start';
@@ -870,17 +872,14 @@ function go(name,arg){
   $$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.go===hl));
   render();window.scrollTo(0,0);
 }
-function openSheet(){$('#sheet').classList.remove('docked');$('#sheet').classList.add('open');$('#mini').hidden=!current}
+function openSheet(){
+  $('#sheet').classList.add('open');
+  $('#mini').hidden=true;
+}
 function closeSheet(){
-  const sh=$('#sheet');
-  sh.classList.remove('open');
-  if(isDockable()){
-    sh.classList.add('docked');
-    $('#mini').hidden=true;
-  }else{
-    sh.classList.remove('docked');
-    $('#mini').hidden=!current;
-  }
+  $('#sheet').classList.remove('open');
+  $('#mini').hidden=!current;
+  if(isPlayingNow())updatePlayer();
 }
 
 /* ---------- menus & dialogs ---------- */
@@ -997,7 +996,8 @@ $('#miniPlay').onclick=togglePlay;
 $('#miniNext').onclick=()=>step(1);
 $('#sheetClose').onclick=closeSheet;
 $('#sheetMore').onclick=()=>{if(current)openTrackMenu(current,null)};
-$('#sPlay').onclick=togglePlay;$('#sNext').onclick=()=>step(1);
+$('#sPlay').onclick=togglePlay;
+$('#sNext').onclick=()=>step(1);
 $('#sPrev').onclick=()=>step(-1);
 $('#sShuffle').onclick=()=>{shuffleOn=!shuffleOn;updatePlayer()};
 $('#sHeart').onclick=()=>{if(current)toggleFav(current)};
