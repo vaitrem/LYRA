@@ -369,6 +369,9 @@ let blobUrl=null,seeking=false,playToken=0,searchToken=0,searchTimer=null;
 let ytActive=false,ytPlayer=null,ytReady=false,ytState=-1,ytTimer=null,ytApiP=null,ytPauseOnReady=false;const ytBad=new Set();
 let ytLoadedId=null;
 let resPrev=[],resFull=[],searchMode='preview',autoWarned=false;
+/* When the track is advanced automatically (end of song / Next button) we
+   update the UI in place without opening the full player sheet. */
+let autoAdvancing=false;
 
 /* ---------- small helpers ---------- */
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2400)}
@@ -595,8 +598,12 @@ function onYTReady(e){
 }
 function onYTState(e){
   ytState=e.data;
-  /* FIX 2: track ended — advance to next song */
-  if(e.data===0){step(1);return}
+  if(e.data===0){
+    /* Song ended: advance to next and keep UI where it is (do NOT open sheet). */
+    autoAdvancing=true;
+    step(1);
+    return;
+  }
   ytTick();updatePlayer();render();
 }
 function onYTError(){
@@ -604,7 +611,7 @@ function onYTError(){
   ytBad.add(idOf(it));
   if(it.previewUrl){toast('The full song cannot play here. Playing the 30-second preview.');destroyYT(false);playTrack(it);return}
   toast('This video cannot be played inside Lyra. Skipping.');destroyYT(false);
-  if(queue.length>1)step(1);else updatePlayer();
+  if(queue.length>1){autoAdvancing=true;step(1)}else updatePlayer();
 }
 function ytTick(){
   if(!ytActive||!ytPlayer||!ytReady)return;
@@ -615,41 +622,52 @@ function ytTick(){
   $('#tEl').textContent=fmt(c);$('#tDu').textContent=fmt(d);
   if(st!==ytState){ytState=st;updatePlayer()}
 }
-/* FIX 1: reliable play/pause that doesn't reload the video */
+/* Reliable play/pause: reads the live state and calls the right API method.
+   Never reloads the video. */
 function ytToggle(){
   if(!ytActive)return;
   if(!ytPlayer||!ytReady){ytPauseOnReady=!ytPauseOnReady;return}
   try{
     const st=ytPlayer.getPlayerState();
-    if(st===1){ytPlayer.pauseVideo()}
-    else if(st===2){ytPlayer.playVideo()}
-    else if(st===3){ytPlayer.pauseVideo()}
-    else if(st===5||st===-1||st===0){ytPlayer.playVideo()}
-    else{ytPlayer.playVideo()}
+    if(st===1||st===3){ytPlayer.pauseVideo();}
+    else{ytPlayer.playVideo();}
+    updatePlayer();
   }catch(e){
     try{ytPlayer.playVideo()}catch(x){}
   }
 }
 function ytFallback(item){playLinkItem({...item,link:item.link||'https://www.youtube.com/watch?v='+item.ytId})}
-async function playYT(item,forceReload){
+/* playsYT: if the same video is loaded, just play it; if not, load it.
+   When called from auto-advance we do NOT open the sheet. */
+async function playYT(item,opts){
+  const keepUI=!!(opts&&opts.keepUI)||autoAdvancing;
   playToken++;audio.pause();closeLink(false);
   current=item;pushRecent(item);
-  if(ytActive&&ytPlayer&&ytReady&&ytLoadedId===item.ytId&&!forceReload){
+
+  if(ytActive&&ytPlayer&&ytReady&&ytLoadedId===item.ytId&&!(opts&&opts.force)){
     try{ytPlayer.playVideo()}catch(e){}
-    openSheet();updatePlayer();render();return;
+    if(!keepUI)openSheet();
+    updatePlayer();render();
+    autoAdvancing=false;
+    return;
   }
   if(ytActive&&ytPlayer&&ytReady){
     ytState=3;ytLoadedId=item.ytId;
-    try{ytPlayer.loadVideoById(item.ytId)}catch(e){}
-    openSheet();updatePlayer();render();return;
+    try{ytPlayer.loadVideoById(item.ytId);ytPlayer.playVideo()}catch(e){}
+    if(!keepUI)openSheet();
+    updatePlayer();render();
+    autoAdvancing=false;
+    return;
   }
   const box=$('#embed');box.innerHTML='<div id="ytHost"></div>';box.classList.add('yt');box.hidden=false;ytActive=true;ytState=3;ytLoadedId=item.ytId;
-  openSheet();updatePlayer();render();
-  try{await loadYTApi()}catch(e){ytActive=false;ytState=-1;box.innerHTML='';box.hidden=true;box.classList.remove('yt');ytFallback(item);return}
-  if(!ytActive||current!==item)return;
+  if(!keepUI)openSheet(); else { /* keep current screen, ensure embed still exists */ }
+  updatePlayer();render();
+  try{await loadYTApi()}catch(e){ytActive=false;ytState=-1;box.innerHTML='';box.hidden=true;box.classList.remove('yt');ytFallback(item);autoAdvancing=false;return}
+  if(!ytActive||current!==item){autoAdvancing=false;return}
   const vars={playsinline:1,rel:0,autoplay:1,modestbranding:1,controls:0};if(EMBED_OK)vars.origin=location.origin;
   ytPlayer=new YT.Player('ytHost',{width:'100%',height:'100%',videoId:item.ytId,playerVars:vars,events:{onReady:onYTReady,onStateChange:onYTState,onError:onYTError}});
   clearInterval(ytTimer);ytTimer=setInterval(ytTick,500);
+  autoAdvancing=false;
 }
 
 /* ---------- playback ---------- */
@@ -665,11 +683,12 @@ function playerMode(){
   if(linkActive)return 'link';
   return 'audio';
 }
-async function playTrack(t,list){
+async function playTrack(t,list,opts){
   if(!playable(t)){toast('This item has no preview');return}
   if(list)setQueue(list,t);else if(!queue.some(x=>idOf(x)===idOf(t)))queue=[t];
-  if(t.ytId&&!ytBad.has(idOf(t))){playYT(t);return}
+  if(t.ytId&&!ytBad.has(idOf(t))){playYT(t,opts);return}
   if(t.link){playLinkItem(t);return}
+  const keepUI=!!(opts&&opts.keepUI)||autoAdvancing;
   destroyYT(false);closeLink(false);
   const token=++playToken;
   let src=t.previewUrl,isBlob=false;
@@ -677,7 +696,10 @@ async function playTrack(t,list){
   if(token!==playToken){if(isBlob)URL.revokeObjectURL(src);return}
   setSrc(src,isBlob);current=t;delete audio.dataset.fallback;
   audio.play().catch(()=>{});
-  pushRecent(t);updatePlayer();render();
+  pushRecent(t);
+  if(!keepUI)openSheet();
+  updatePlayer();render();
+  autoAdvancing=false;
 }
 function togglePlay(){
   const mode=playerMode();
@@ -688,21 +710,23 @@ function togglePlay(){
   if(current.link){playLinkItem(current);return}
   if(audio.paused)audio.play().catch(()=>{});else audio.pause();
 }
+/* step: move to next/previous in queue. Does NOT open the sheet if autoAdvancing. */
 function step(d){
   if(!queue.length)return;
   const i=current?queue.findIndex(x=>idOf(x)===idOf(current)):-1;
   let n;
   if(shuffleOn&&queue.length>1){do{n=Math.floor(Math.random()*queue.length)}while(n===i)}
   else n=i<0?(d>0?0:queue.length-1):(i+d+queue.length)%queue.length;
-  playTrack(queue[n]);
+  playTrack(queue[n],null,{keepUI:true});
 }
 function playPlaylist(p,shuffle){
   const list=p.items.filter(playable);if(!list.length){toast('Add some songs first');return}
   const start=shuffle?Math.floor(Math.random()*list.length):0;
+  autoAdvancing=false;
   playTrack(list[start],list);
 }
 audio.onplay=audio.onpause=()=>{updatePlayer();render()};
-audio.onended=()=>step(1);
+audio.onended=()=>{autoAdvancing=true;step(1)};
 audio.ontimeupdate=()=>{
   const d=audio.duration,pct=Number.isFinite(d)&&d>0?audio.currentTime/d*100:0;
   if(!seeking)$('#seek').value=pct;$('#seek').style.setProperty('--p',pct+'%');
@@ -991,7 +1015,7 @@ function listClicks(el,pidFn){
     const add=e.target.closest('[data-add]');
     if(add){const t=findTrack(add.dataset.add);const p=addTarget&&getPl(addTarget);if(t&&p){togglePl(p,t)}return}
     const row=e.target.closest('.trow');
-    if(row){const t=findTrack(row.dataset.id);if(t)playTrack(t,viewItems)}
+    if(row){const t=findTrack(row.dataset.id);if(t){autoAdvancing=false;playTrack(t,viewItems)}}
   });
 }
 listClicks($('#results'),()=>null);
@@ -1001,7 +1025,7 @@ $('#homeTiles').addEventListener('click',async e=>{
   const tile=e.target.closest('[data-pid]');if(tile)go('playlist',tile.dataset.pid);
 });
 $('#libList').addEventListener('click',e=>{const r=e.target.closest('[data-pid]');if(r)go('playlist',r.dataset.pid)});
-$('#recentRow').addEventListener('click',e=>{const c=e.target.closest('[data-rid]');if(!c)return;const list=recent();const t=list.find(x=>idOf(x)===c.dataset.rid);if(t)playTrack(t,list)});
+$('#recentRow').addEventListener('click',e=>{const c=e.target.closest('[data-rid]');if(!c)return;const list=recent();const t=list.find(x=>idOf(x)===c.dataset.rid);if(t){autoAdvancing=false;playTrack(t,list)}});
 $('#homeChips').addEventListener('click',e=>{const c=e.target.closest('[data-f]');if(c){homeFilter=c.dataset.f;renderHome()}});
 $$('.tab').forEach(b=>b.onclick=()=>go(b.dataset.go));
 $('#avatar').onclick=()=>go('settings');
@@ -1016,12 +1040,12 @@ $('#plShuffle').onclick=()=>{shuffleOn=!shuffleOn;updatePlayer()};
 $('#plMore').onclick=()=>{const p=getPl(openPid);if(!p)return;openMenu('<div class="mhead"><div class="rc">'+mosaic(p.items)+'</div><div class="tinfo"><div class="tt"><span class="tx">'+esc(p.name)+'</span></div><div class="ta">Playlist</div></div></div>',[{icon:'edit',label:'Rename playlist',fn:()=>renamePlaylist(p)},{icon:'trash',label:'Delete playlist',danger:true,fn:()=>deletePlaylist(p)}])};
 $('#miniOpen').onclick=openSheet;
 $('#miniPlay').onclick=togglePlay;
-$('#miniNext').onclick=()=>step(1);
+$('#miniNext').onclick=()=>{autoAdvancing=true;step(1)};
 $('#sheetClose').onclick=closeSheet;
 $('#sheetMore').onclick=()=>{if(current)openTrackMenu(current,null)};
 $('#sPlay').onclick=togglePlay;
-$('#sNext').onclick=()=>step(1);
-$('#sPrev').onclick=()=>step(-1);
+$('#sNext').onclick=()=>{autoAdvancing=false;step(1)};
+$('#sPrev').onclick=()=>{autoAdvancing=false;step(-1)};
 $('#sShuffle').onclick=()=>{shuffleOn=!shuffleOn;updatePlayer()};
 $('#sHeart').onclick=()=>{if(current)toggleFav(current)};
 $('#seek').addEventListener('pointerdown',()=>seeking=true);
@@ -1052,7 +1076,7 @@ $('#linkPlay').onclick=()=>{
   if(!v){showLinkErr('Paste a link first.');return}
   const item=quickLinkItem(v);
   if(!item){showLinkErr(linkErrorText(v));return}
-  showLinkErr('');playTrack(item,[item]);if(item.link){openSheet();
+  showLinkErr('');autoAdvancing=false;playTrack(item,[item]);if(item.link){openSheet();
     makeLinkItem(v).then(full=>{if(full&&current&&idOf(current)===idOf(full)&&full.trackName!==current.trackName){current.trackName=full.trackName;current.artistName=full.artistName;current.artworkUrl100=full.artworkUrl100;updatePlayer()}}).catch(()=>{});
   }
 };
@@ -1068,8 +1092,8 @@ $('#linkAdd').onclick=async()=>{
 if('mediaSession' in navigator){try{
   navigator.mediaSession.setActionHandler('play',()=>togglePlay());
   navigator.mediaSession.setActionHandler('pause',()=>togglePlay());
-  navigator.mediaSession.setActionHandler('nexttrack',()=>step(1));
-  navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1));
+  navigator.mediaSession.setActionHandler('nexttrack',()=>{autoAdvancing=true;step(1)});
+  navigator.mediaSession.setActionHandler('previoustrack',()=>{autoAdvancing=true;step(-1)});
 }catch(e){}}
 
 /* ---------- init ---------- */
