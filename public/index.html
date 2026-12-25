@@ -367,7 +367,7 @@ let screen='home',prevScreen='home',openPid=null,addTarget=null,homeFilter='all'
 let searchResults=[],viewItems=[],current=null,queue=[],linkActive=false,shuffleOn=false;
 let blobUrl=null,seeking=false,playToken=0,searchToken=0,searchTimer=null;
 let ytActive=false,ytPlayer=null,ytReady=false,ytState=-1,ytTimer=null,ytApiP=null,ytPauseOnReady=false;const ytBad=new Set();
-let ytLoadedId=null; /* which videoId is currently loaded in ytPlayer */
+let ytLoadedId=null;
 let resPrev=[],resFull=[],searchMode='preview',autoWarned=false;
 
 /* ---------- small helpers ---------- */
@@ -595,6 +595,7 @@ function onYTReady(e){
 }
 function onYTState(e){
   ytState=e.data;
+  /* FIX 2: track ended — advance to next song */
   if(e.data===0){step(1);return}
   ytTick();updatePlayer();render();
 }
@@ -614,29 +615,29 @@ function ytTick(){
   $('#tEl').textContent=fmt(c);$('#tDu').textContent=fmt(d);
   if(st!==ytState){ytState=st;updatePlayer()}
 }
+/* FIX 1: reliable play/pause that doesn't reload the video */
 function ytToggle(){
   if(!ytActive)return;
   if(!ytPlayer||!ytReady){ytPauseOnReady=!ytPauseOnReady;return}
   try{
     const st=ytPlayer.getPlayerState();
-    if(st===1||st===3){ytPlayer.pauseVideo();}
-    else{ytPlayer.playVideo();}
-  }catch(e){toast('The YouTube player is not ready yet.');}
+    if(st===1){ytPlayer.pauseVideo()}
+    else if(st===2){ytPlayer.playVideo()}
+    else if(st===3){ytPlayer.pauseVideo()}
+    else if(st===5||st===-1||st===0){ytPlayer.playVideo()}
+    else{ytPlayer.playVideo()}
+  }catch(e){
+    try{ytPlayer.playVideo()}catch(x){}
+  }
 }
 function ytFallback(item){playLinkItem({...item,link:item.link||'https://www.youtube.com/watch?v='+item.ytId})}
 async function playYT(item,forceReload){
   playToken++;audio.pause();closeLink(false);
   current=item;pushRecent(item);
-  /* If the SAME video is already loaded, do NOT reload it — just play it. */
   if(ytActive&&ytPlayer&&ytReady&&ytLoadedId===item.ytId&&!forceReload){
-    try{
-      const st=ytPlayer.getPlayerState();
-      if(st===2||st===5||st===-1||st===0){ytPlayer.seekTo(ytPlayer.getCurrentTime()||0);}
-      ytPlayer.playVideo();
-    }catch(e){}
+    try{ytPlayer.playVideo()}catch(e){}
     openSheet();updatePlayer();render();return;
   }
-  /* Switching to a different track: (re)load it. */
   if(ytActive&&ytPlayer&&ytReady){
     ytState=3;ytLoadedId=item.ytId;
     try{ytPlayer.loadVideoById(item.ytId)}catch(e){}
@@ -680,18 +681,10 @@ async function playTrack(t,list){
 }
 function togglePlay(){
   const mode=playerMode();
-  if(mode==='yt'){
-    /* Toggle the ALREADY-LOADED video. Never reload. */
-    ytToggle();
-    return;
-  }
+  if(mode==='yt'){ytToggle();return}
   if(mode==='link'){closeLink();return}
   if(!current){const list=viewItems.filter(playable);if(list.length)playTrack(list[0],list);return}
-  if(current.ytId&&!ytBad.has(idOf(current))){
-    /* YT player was destroyed; recreate it for this track (first load only). */
-    playYT(current);
-    return;
-  }
+  if(current.ytId&&!ytBad.has(idOf(current))){playYT(current);return}
   if(current.link){playLinkItem(current);return}
   if(audio.paused)audio.play().catch(()=>{});else audio.pause();
 }
@@ -893,8 +886,6 @@ function go(name,arg){
 function openSheet(){
   $('#sheet').classList.add('open');
   $('#mini').hidden=true;
-  /* The sheet was display:none; the YT iframe was still alive inside it.
-     Make sure it's visible again but do NOT call loadVideoById. */
   if(ytActive)$('#embed').hidden=false;
   updatePlayer();
 }
@@ -929,11 +920,9 @@ function dialog(o){
 }
 
 /* ---------- playlist actions ---------- */
-/* FIX 1: when adding a song, resolve its full YouTube song BEFORE saving. */
 async function addToPl(p,t){
   if(inPl(p,t)){toast('Already in '+p.name);return false}
   const copy=cleanCopy(t);
-  /* Resolve full song synchronously for the user: only save once we know the ytId. */
   if(!copy.ytId&&!copy.isLink&&ytKey()){
     toast('Finding full song for "'+copy.trackName+'"...');
     try{
