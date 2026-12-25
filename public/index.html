@@ -373,7 +373,7 @@ function cleanCopy(t){const c={...t};delete c.offline;return c}
 let screen='home',prevScreen='home',openPid=null,addTarget=null,homeFilter='all',fromAdd=false;
 let searchResults=[],viewItems=[],current=null,queue=[],linkActive=false,shuffleOn=false;
 let blobUrl=null,seeking=false,playToken=0,searchToken=0,searchTimer=null;
-let ytActive=false,ytPlayer=null,ytReady=false,ytState=-1,ytTimer=null,ytApiP=null;const ytBad=new Set();
+let ytActive=false,ytPlayer=null,ytReady=false,ytState=-1,ytTimer=null,ytApiP=null,ytPauseOnReady=false;const ytBad=new Set();
 let resPrev=[],resFull=[],searchMode='preview',autoWarned=false;
 
 /* ---------- small helpers ---------- */
@@ -583,13 +583,13 @@ function undock(){if(!isDockable())$('#sheet').classList.remove('docked')}
 function destroyYT(update){
   clearInterval(ytTimer);ytTimer=null;
   if(ytPlayer){try{ytPlayer.destroy()}catch(e){}}
-  ytPlayer=null;ytReady=false;ytState=-1;
+  ytPlayer=null;ytReady=false;ytState=-1;ytPauseOnReady=false;
   if(ytActive){ytActive=false;$('#embed').innerHTML='';$('#embed').hidden=true}
   $('#embed').classList.remove('yt');
   undock();
   if(update!==false)updatePlayer();
 }
-function onYTReady(e){ytReady=true;try{e.target.playVideo()}catch(x){}}
+function onYTReady(e){ytReady=true;try{e.target.playVideo();if(ytPauseOnReady){e.target.pauseVideo();ytPauseOnReady=false}}catch(x){}updatePlayer()}
 function onYTState(e){
   ytState=e.data;
   if(e.data===0){step(1);return}
@@ -612,7 +612,8 @@ function ytTick(){
   try{const st=ytPlayer.getPlayerState();if(st!==ytState){ytState=st;updatePlayer()}}catch(e){}
 }
 function ytToggle(){
-  if(!ytPlayer||!ytReady)return;
+  if(!ytActive)return;
+  if(!ytPlayer||!ytReady){ytPauseOnReady=!ytPauseOnReady;updatePlayer();return}
   try{const st=ytPlayer.getPlayerState();if(st===1||st===3)ytPlayer.pauseVideo();else ytPlayer.playVideo()}catch(e){}
 }
 function ytFallback(item){playLinkItem({...item,link:item.link||'https://www.youtube.com/watch?v='+item.ytId})}
@@ -813,7 +814,7 @@ function render(){
 }
 function updatePlayer(){
   const t=current;
-  const playing=!!t&&(linkActive||(ytActive?(ytState===1||ytState===3):(!audio.paused&&!audio.ended)));
+  const playing=!!t&&(linkActive||(ytActive?(ytState===1):(!audio.paused&&!audio.ended)));
   document.body.classList.toggle('is-paused',!playing);
   $('#mini').hidden=!t;
   const title=t?t.trackName:'Nothing playing';
