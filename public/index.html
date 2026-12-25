@@ -632,7 +632,7 @@ async function playYT(item){
   openSheet();updatePlayer();render();
   try{await loadYTApi()}catch(e){ytActive=false;ytState=-1;box.innerHTML='';box.hidden=true;box.classList.remove('yt');ytFallback(item);return}
   if(!ytActive||current!==item)return;
-  const vars={playsinline:1,rel:0,autoplay:1,modestbranding:1};if(EMBED_OK)vars.origin=location.origin;
+  const vars={playsinline:1,rel:0,autoplay:1,modestbranding:1,controls:0};if(EMBED_OK)vars.origin=location.origin;
   ytPlayer=new YT.Player('ytHost',{width:'100%',height:'100%',videoId:item.ytId,playerVars:vars,events:{onReady:onYTReady,onStateChange:onYTState,onError:onYTError}});
   clearInterval(ytTimer);ytTimer=setInterval(ytTick,500);
 }
