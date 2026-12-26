@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Lyra Music",
+  "short_name": "Lyra",
+  "description": "Your personal music player",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070a12",
+  "theme_color": "#070a12",
+  "icons": [
+    {
+      "src": "/icons/lyra-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
